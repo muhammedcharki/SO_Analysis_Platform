@@ -111,6 +111,29 @@ def drop_columns(frame: pd.DataFrame, columns: list[str]) -> tuple[pd.DataFrame,
 # --------------------------------------------------------------------------- #
 
 
+def _as_text(value) -> str:
+    """One cell as text, with missing values rendered as an empty string.
+
+    pandas 3 keeps missing values as NA inside a text column, so a plain
+    astype(str) still leaves floats in the row and joining them fails.
+    """
+    if value is None:
+        return ""
+    try:
+        if pd.isna(value):
+            return ""
+    except (TypeError, ValueError):
+        pass
+    return str(value)
+
+
+def _row_keys(frame: pd.DataFrame, separator: str = "|") -> pd.Series:
+    """Join every row into one comparable string, missing values as empty text."""
+    joined = [separator.join(_as_text(v) for v in row)
+              for row in frame.itertuples(index=False, name=None)]
+    return pd.Series(joined, index=frame.index, dtype=object)
+
+
 def exact_duplicates(frame: pd.DataFrame) -> pd.DataFrame:
     """Rows that are exact copies of an earlier row."""
     mask = frame.duplicated(keep="first")
@@ -142,7 +165,7 @@ def near_duplicates(frame: pd.DataFrame, ignore_columns: list[str] | None = None
         return involved, involved
     representatives = (
         frame[duplicated_mask]
-        .assign(**{"__group_key": compare[duplicated_mask].astype(str).agg("|".join, axis=1)})
+        .assign(**{"__group_key": _row_keys(compare[duplicated_mask])})
         .drop_duplicates(subset="__group_key")
         .drop(columns="__group_key")
     )
@@ -171,8 +194,8 @@ def fuzzy_duplicates(frame: pd.DataFrame, columns: list[str], threshold: float =
     columns = [c for c in columns if c in frame.columns]
     if not columns or len(frame) < 2:
         return pd.DataFrame()
-    sample = frame[columns].astype(str).head(limit)
-    keys = sample.agg(" | ".join, axis=1).str.lower().str.strip().tolist()
+    sample = frame[columns].head(limit)
+    keys = [key.lower().strip() for key in _row_keys(sample, separator=" | ")]
     pairs = []
     for i in range(len(keys)):
         for j in range(i + 1, len(keys)):
