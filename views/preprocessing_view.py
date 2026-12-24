@@ -28,7 +28,11 @@ from modules.ui import download_button, frame_to_csv, page_header, section, show
 
 
 def _base_frame() -> pd.DataFrame:
-    return st.session_state.get("df_preprocessed") or st.session_state["df"]
+    """The frame the page works on: the preprocessed copy once one exists."""
+    frame = st.session_state.get("df_preprocessed")
+    if frame is None:
+        frame = st.session_state["df"]
+    return frame
 
 
 def _store(frame: pd.DataFrame, message: str) -> None:
