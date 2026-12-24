@@ -78,14 +78,30 @@ def sidebar_upload() -> None:
         help="Any dataset works: the app reads the column names and types from the file.",
     )
 
-    if st.sidebar.button("Load the bundled Stack Overflow workbook", key="btn_bundled",
-                         disabled=not BUNDLED_DATASET.exists()):
+    bundled = st.sidebar.button("Load the bundled Stack Overflow workbook", key="btn_bundled",
+                                disabled=not BUNDLED_DATASET.exists())
+    if bundled:
+        st.session_state["_prefer_bundled"] = True
+
+    # An uploaded file that is still in the uploader used to be re-applied on every
+    # run, so pressing the bundled button looked like it did nothing. A new upload
+    # clears the preference again.
+    if uploaded is not None:
+        digest = hashlib.md5(uploaded.getvalue()).hexdigest()
+        if st.session_state.get("_upload_digest") != digest:
+            st.session_state["_upload_digest"] = digest
+            st.session_state["_prefer_bundled"] = False
+
+    if bundled:
         data = BUNDLED_DATASET.read_bytes()
         names = excel_sheet_names(data)
         sheet = "Student Dataset" if "Student Dataset" in names else names[0]
         _load(data, BUNDLED_DATASET.name, sheet)
+        if uploaded is not None:
+            st.sidebar.caption("Using the bundled workbook. Remove the uploaded file, or "
+                               "upload another one, to switch back.")
 
-    if uploaded is not None:
+    elif uploaded is not None and not st.session_state.get("_prefer_bundled"):
         data = uploaded.getvalue()
         is_excel = uploaded.name.lower().endswith((".xlsx", ".xls", ".xlsm"))
         sheet = None
